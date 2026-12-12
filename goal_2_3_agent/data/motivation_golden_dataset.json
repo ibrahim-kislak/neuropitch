@@ -1,0 +1,127 @@
+{
+  "version": "1.0",
+  "description": "Contextual motivation golden dataset for runtime few-shot rubric and offline evaluation",
+  "classes": ["low", "normal", "high", "must_win"],
+  "examples": [
+    {
+      "id": "mot_low_01",
+      "competition_type": "tournament",
+      "rag_snippet": "Slovan Bratislava have lost all six league-phase matches and are already mathematically eliminated from play-off contention. The coach hinted at rotating youth players ahead of Sunday's domestic league fixture.",
+      "expected_level": "low",
+      "signal_type": "eliminated_or_rotation",
+      "expected_evidence_quote": "already mathematically eliminated from play-off contention",
+      "rationale": "UCL maçı olması motivasyonu yükseltmez; matematiksel elenme ve rotasyon doğrudan 'low' sınıfıdır.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_low_02",
+      "competition_type": "tournament",
+      "rag_snippet": "Having already secured a top-eight finish and automatic qualification for the Round of 16 on Matchday 7, the hosts are expected to rest six regular starters before this weekend's title six-pointer.",
+      "expected_level": "low",
+      "signal_type": "eliminated_or_rotation",
+      "expected_evidence_quote": "already secured a top-eight finish and automatic qualification",
+      "rationale": "Üst turu garantilemiş dev takımın rotasyon yapması klasik UCL tuzağıdır; yüksek motivasyon verilmez.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_low_03",
+      "competition_type": "league",
+      "rag_snippet": "Sitting 12th with three rounds left, the visitors are safe from relegation and nine points off European places. Their primary focus is next week's national cup semi-final.",
+      "expected_level": "low",
+      "signal_type": "eliminated_or_rotation",
+      "expected_evidence_quote": "safe from relegation and nine points off European places",
+      "rationale": "Ligde hedefi kalmamış ve aklı kupa yarı finalinde olan takım.",
+      "use_in_runtime_few_shot": false
+    },
+    {
+      "id": "mot_normal_01",
+      "competition_type": "tournament",
+      "rag_snippet": "Two former European champions meet in a blockbuster Matchday 3 UEFA Champions League clash. The sides have met eight times previously, with four wins for the hosts and three for the visitors.",
+      "expected_level": "normal",
+      "signal_type": "none_or_hype_only",
+      "expected_evidence_quote": "",
+      "rationale": "ANTI-HYPE TUZAĞI: Büyük isimler ve UCL etiketi tek başına puan krizi değildir; erken hafta standart maçtır.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_normal_02",
+      "competition_type": "tournament",
+      "rag_snippet": "UEFA Press Kit contains historical H2H records, referee appointments, and disciplinary lists. No explicit table pressure, elimination threat, or rotation warning is mentioned for either side.",
+      "expected_level": "normal",
+      "signal_type": "none_or_hype_only",
+      "expected_evidence_quote": "",
+      "rationale": "RAG/Press-Kit içinde somut motivasyon kanıtı yoksa varsayılan sınıf her zaman 'normal' olmalıdır.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_normal_03",
+      "competition_type": "league",
+      "rag_snippet": "Mid-season Matchday 15 encounter between 6th and 8th place. Both coaches praised their recent attacking rhythm and highlighted tactical pressing transitions in the pre-match conference.",
+      "expected_level": "normal",
+      "signal_type": "none_or_hype_only",
+      "expected_evidence_quote": "",
+      "rationale": "Standart lig haftası; taktiksel vurgu var ama kritik puan baskısı yok.",
+      "use_in_runtime_few_shot": false
+    },
+    {
+      "id": "mot_high_01",
+      "competition_type": "tournament",
+      "rag_snippet": "Entering Matchday 6, the hosts sit 9th—just one point behind the top-eight automatic qualification cutoff—and face a direct rival in 7th place. A home win puts them firmly in control of a Round of 16 berth.",
+      "expected_level": "high",
+      "signal_type": "top8_or_title_pressure",
+      "expected_evidence_quote": "one point behind the top-eight automatic qualification cutoff",
+      "rationale": "İlk 8 hattı için doğrudan rakibe karşı kritik 6 puanlık maç; ölüm-kalım değil ama net 'high'.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_high_02",
+      "competition_type": "league",
+      "rag_snippet": "With five games remaining in the domestic title race, the second-placed hosts trail the leaders by two points and cannot afford to drop home points against a mid-table opponent.",
+      "expected_level": "high",
+      "signal_type": "top8_or_title_pressure",
+      "expected_evidence_quote": "trail the leaders by two points and cannot afford to drop home points",
+      "rationale": "Son 5 haftada şampiyonluk yarışı baskısı; somut puan farkı kanıtı mevcut.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_high_03",
+      "competition_type": "league",
+      "rag_snippet": "A fierce city derby where the home side sits 5th, two points outside the Champions League qualification spots, with fans expecting an aggressive front-foot response after last week's draw.",
+      "expected_level": "high",
+      "signal_type": "top8_or_title_pressure",
+      "expected_evidence_quote": "two points outside the Champions League qualification spots",
+      "rationale": "Derbi atmosferi + Avrupa hedefi puan baskısı birleşimi.",
+      "use_in_runtime_few_shot": false
+    },
+    {
+      "id": "mot_must_win_01",
+      "competition_type": "tournament",
+      "rag_snippet": "On the final night of the league phase (Matchday 8), the visitors sit 26th and two points outside the play-off zone. A draw will not be enough; only a victory keeps their European campaign alive.",
+      "expected_level": "must_win",
+      "signal_type": "elimination_or_relegation_cutoff",
+      "expected_evidence_quote": "A draw will not be enough; only a victory keeps their European campaign alive",
+      "rationale": "Beraberliğin yetmediği, tek sonuçlu son hafta eleme eşiği.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_must_win_02",
+      "competition_type": "tournament",
+      "rag_snippet": "Trailing 2-0 after the knockout play-off first leg away from home, the hosts must win by at least two goals tonight to force extra time and avoid immediate elimination.",
+      "expected_level": "must_win",
+      "signal_type": "elimination_or_relegation_cutoff",
+      "expected_evidence_quote": "Trailing 2-0 after the knockout play-off first leg",
+      "rationale": "Rövanş maçında skor dezavantajı nedeniyle zorunlu açık oyun ve yüksek hücum baskısı.",
+      "use_in_runtime_few_shot": true
+    },
+    {
+      "id": "mot_must_win_03",
+      "competition_type": "league",
+      "rag_snippet": "With two matchdays left, the 18th-placed hosts are three points adrift of safety with an inferior goal difference; anything other than three points virtually seals relegation.",
+      "expected_level": "must_win",
+      "signal_type": "elimination_or_relegation_cutoff",
+      "expected_evidence_quote": "anything other than three points virtually seals relegation",
+      "rationale": "Son 2 haftada düşme hattında mutlak galibiyet zorunluluğu.",
+      "use_in_runtime_few_shot": false
+    }
+  ]
+}

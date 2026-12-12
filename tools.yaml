@@ -1,0 +1,36 @@
+sources:
+  local-pgvector-source:
+    kind: postgres
+    host: 127.0.0.1
+    port: 5432
+    database: rag_database
+    user: toolbox_user
+    password: ${POSTGRES_PASSWORD}
+tools:
+  get_tactical_context:
+    kind: postgres-sql
+    source: local-pgvector-source
+    description: Belirli bir maç (match_id) ve takım (team_name) için sakatlık, bel
+      kemiği oyuncu, taktik tempo ve maç önü bağlam parçalarını 768 boyutlu vektör
+      kosinüs benzerliğine göre en alakalı ilk 3 kayıt halinde güvenli biçimde getirir.
+    parameters:
+    - name: match_id
+      type: integer
+      description: Hedef maçın benzersiz tamsayı kimliği (match_id).
+    - name: team_name
+      type: string
+      description: Taktik bağlamı sorgulanan takımın adı.
+    - name: query_vector
+      type: string
+      description: 768 boyutlu sorgu embedding vektörü (pgvector dizge formatında,
+        örn. '[0.012, -0.045, ...]').
+    statement: |-
+      SELECT chunk_type, content
+      FROM match_context
+      WHERE match_id = $1
+        AND team = $2
+      ORDER BY embedding <=> CAST($3 AS vector)
+      LIMIT 3;
+toolsets:
+  tactical-rag-toolset:
+  - get_tactical_context

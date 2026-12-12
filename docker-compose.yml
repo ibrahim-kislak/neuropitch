@@ -1,0 +1,22 @@
+services:
+  pgvector_db:
+    image: pgvector/pgvector:pg16
+    container_name: neuropitch_rag_pgvector
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-rag_database}
+      POSTGRES_USER: ${POSTGRES_USER:-toolbox_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-toolbox_secret_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - ./pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-toolbox_user} -d ${POSTGRES_DB:-rag_database}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10

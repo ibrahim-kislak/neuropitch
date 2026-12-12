@@ -1,0 +1,26 @@
+# Environment & Secrets (NEVER commit real API keys)
+.env
+.env.*
+!.env.example
+goal_2_3_agent/.env
+goal_2_3_agent/.env.*
+
+# Google ADK Local Runtime & Session Databases
+.adk/
+**/.adk/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local Vector DB, Caches & Logs
+pg_data/
+logs/
+match_previews/.ingested_manifest.json
+match_previews/.semantic_cache.json

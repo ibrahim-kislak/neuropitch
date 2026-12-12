@@ -1,0 +1,8 @@
+google-adk[toolbox,extensions]
+litellm
+python-dotenv
+ddgs
+lxml
+psycopg2-binary
+pyyaml
+pytest
