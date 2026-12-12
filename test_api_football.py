@@ -58,13 +58,12 @@ def test_standings_cache_reuses_same_league_request() -> None:
         gs = api_football.get_team_standings_and_goals(league_id=203, team_id=645, season=2026)
         fb = api_football.get_team_standings_and_goals(league_id=203, team_id=611, season=2026)
 
-    # İki farklı takım için yalnızca 1 API isteği atılmalı
     assert mock_req.call_count == 1
     assert gs["status"] == "ok" and gs["cache_hit"] is False
     assert fb["status"] == "ok" and fb["cache_hit"] is True
     assert math.isclose(gs["home_gf_avg"], 2.0, abs_tol=1e-4)
-    assert math.isclose(gs["league_home_gf"], 1.8, abs_tol=1e-4)  # (10+8)/10
-    assert math.isclose(fb["away_ga_avg"], 1.2, abs_tol=1e-4)  # 6/5
+    assert math.isclose(gs["league_home_gf"], 1.8, abs_tol=1e-4)
+    assert math.isclose(fb["away_ga_avg"], 1.2, abs_tol=1e-4)
 
 
 def test_get_recent_matches_and_cache() -> None:
@@ -157,8 +156,6 @@ def test_get_matches_stats_bundle_aborts_early_on_free_plan_error() -> None:
                     },
                 ]
             )
-    # İlk maçta API-Football plan hatası alınca 2. maç için boşa API-Football isteği atmamalı,
-    # her iki maçı da otomatik canlı ESPN verisiyle doldurmalı!
     assert mock_req.call_count == 1
     assert mock_espn.call_count == 2
     assert res["status"] == "ok"
@@ -170,7 +167,6 @@ def test_get_matches_stats_bundle_aborts_early_on_free_plan_error() -> None:
 
 def test_get_api_football_stats_caches_blocked_season_and_returns_partial() -> None:
     api_football.clear_api_cache()
-    # 1. Ücretsiz plan sezon kısıtı dönünce 2. çağrıda boşa HTTP isteği atmamalı
     with patch.object(
         api_football,
         "_api_request",
@@ -182,9 +178,8 @@ def test_get_api_football_stats_caches_blocked_season_and_returns_partial() -> N
     assert s1["stats_status"] == "plan_restricted"
     assert s1["plan_restricted"] is True
     assert s2["stats_status"] == "plan_restricted"
-    assert mock_req.call_count == 1  # İkinci çağrı önbellekten döndü
+    assert mock_req.call_count == 1
 
-    # 2. Kısmi başarı: puan durumu ok, son maçlar hata -> sağlam alanlar korunup status='partial' olmalı
     api_football.clear_api_cache()
     with (
         patch.object(

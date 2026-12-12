@@ -67,7 +67,6 @@ def test_motivation_golden_dataset_schema_and_few_shot_rubric() -> None:
         else:
             assert ex["id"] not in rubric
 
-    # Rubriğin runtime promptlara bağlandığını ve ADK state şablonunu bozmadığını doğrula
     assert "[BAĞLAMSAL MOTİVASYON FEW-SHOT RUBRİĞİ" in QUANT_PROMPT
     assert "[BAĞLAMSAL MOTİVASYON FEW-SHOT RUBRİĞİ" in RESEARCH_PROMPT_TEMPLATE
     assert "{" not in rubric and "}" not in rubric
@@ -77,16 +76,14 @@ def test_evidence_guardrail_downgrades_unverified_or_hype_claims_to_normal() -> 
     """2. Evidence Guardrail: kanıtsız veya 'none_or_hype_only' sinyalli must_win/high/low -> normal (0% delta)."""
     res = evaluate_matches_batch(
         [
-            # Senaryo A: must_win gönderilmiş ama kanıt boş ("")
             _base_ucl_match(
                 match_name="Match A - Empty Evidence",
                 home_motivation_level="must_win",
                 home_motivation_signal="elimination_or_relegation_cutoff",
                 home_motivation_evidence="",
                 away_motivation_level="high",
-                away_motivation_evidence="short",  # < 8 karakter
+                away_motivation_evidence="short",
             ),
-            # Senaryo B: must_win + uzun metin verilmiş ama signal == "none_or_hype_only" (Anti-Hype)
             _base_ucl_match(
                 match_name="Match B - Hype Signal",
                 home_motivation_level="must_win",
@@ -173,7 +170,6 @@ def test_low_motivation_with_valid_evidence_reduces_attack_x096() -> None:
 
 def test_match_level_motivation_cap_limits_dual_must_win_to_6_percent() -> None:
     """5. Maç bazlı tavan: İki takım da kanıtlı must_win olduğunda artış <= +%6 ve motivation_cap_applied == True."""
-    # Ham çarpan: 1.045 * 1.025 = 1.071125 (+%7.11) -> tavan 1.06 (+%6.0) devreye girmeli!
     res = evaluate_matches_batch(
         [
             _base_ucl_match(

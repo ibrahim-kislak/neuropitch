@@ -69,7 +69,6 @@ def test_parse_absences_html_extracts_injuries_and_suspensions_only() -> None:
     assert "Joshua Kimmich" in by_name
     assert by_name["Joshua Kimmich"]["category"] == "Suspension"
     assert by_name["Joshua Kimmich"]["position"] == "Defensive Midfield"
-    # Kart sınırındaki oyuncu kesinlikle eksik sayılmamalı
     assert "Dayot Upamecano" not in by_name
 
 
@@ -86,7 +85,6 @@ def test_match_club_in_directory_aliases_and_no_city_united_collision() -> None:
     assert tm._match_club_in_directory("SC Paderborn 07", clubs)["verein_id"] == "127"
     assert tm._match_club_in_directory("Man. United", clubs)["verein_id"] == "985"
     assert tm._match_club_in_directory("Man. City", clubs)["verein_id"] == "281"
-    # 2 harfli kısa adlar ilgisiz kulüplerin alt dizesiyle yanlış eşleşmemeli
     assert tm._match_club_in_directory("AZ", [{"name": "Gaziantep FK", "slug": "gaziantep-fk", "verein_id": "2832"}]) is None
     assert tm._match_club_in_directory("AZ", clubs)["verein_id"] == "1090"
 

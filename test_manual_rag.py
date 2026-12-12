@@ -41,7 +41,6 @@ def test_parse_filename_and_header_metadata() -> None:
 def test_discover_and_sync_previews_folder_with_manifest_hash() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         pdir = Path(tmp)
-        # Yok sayılması gereken dosyalar (boş şablon dâhil)
         (pdir / "README_KULLANIM.md").write_text("kullanım rehberi", encoding="utf-8")
         (pdir / "_taslak.txt").write_text("taslak", encoding="utf-8")
         (pdir / "2026-12-08_Arsenal_vs_Real_Madrid.md").write_text(
@@ -52,7 +51,6 @@ def test_discover_and_sync_previews_folder_with_manifest_hash() -> None:
         (pdir / "processed").mkdir()
         (pdir / "processed" / "2026-12-01_A_vs_B.txt").write_text("eski", encoding="utf-8")
 
-        # Geçerli kullanıcı dosyası
         preview_file = pdir / "2026-12-10_Fenerbahce_vs_Lyon.md"
         preview_file.write_text(
             "UEFA Press Kit: Fenerbahçe'de Fred cezalı, Lyon yüksek presle oynayacak.",
@@ -87,7 +85,6 @@ def test_discover_and_sync_previews_folder_with_manifest_hash() -> None:
             assert first_run["chunks_inserted"] == 6
             assert len(ingest_calls) == 2
 
-            # Değişmeyen dosya ikinci çalıştırmada atlanmalı
             second_run = manual_rag.sync_previews_folder(
                 pdir,
                 splitter=MagicMock(),
@@ -98,7 +95,6 @@ def test_discover_and_sync_previews_folder_with_manifest_hash() -> None:
             assert second_run["skipped_unchanged"] == 1
             assert len(ingest_calls) == 2
 
-            # Dosya düzenlenince hash değişip otomatik yeniden işlenmeli
             preview_file.write_text(
                 "Güncelleme: Fred cezalı, ayrıca Szymanski hafif sakat.",
                 encoding="utf-8",
@@ -135,7 +131,6 @@ def test_query_tactical_rag_falls_back_to_local_manual_semantic_rag_when_db_offl
             [],
         )
 
-        # Sakatlık sorgusu -> injuries vektörüne en yakın ([1, 0, 0, ...])
         def fake_embed(text: str) -> list[float]:
             low = text.lower()
             if "sakat" in low or "fred" in low or "cezal" in low:
@@ -164,7 +159,6 @@ def test_query_tactical_rag_falls_back_to_local_manual_semantic_rag_when_db_offl
                 side_effect=RuntimeError("postgres kapalı"),
             ),
         ):
-            # 1. Sorgu: sakatlık odaklı -> injuries 1. sırada gelmeli
             res1 = tools_module.query_tactical_rag(
                 match_id=expected_id,
                 team_name="Fenerbahçe",
@@ -177,7 +171,6 @@ def test_query_tactical_rag_falls_back_to_local_manual_semantic_rag_when_db_offl
             assert "Fred" in res1["context_text"]
             assert fake_splitter.split.call_count == 1
 
-            # 2. Sorgu: taktik odaklı -> .semantic_cache.json'dan gelmeli (splitter tekrar çağrılmamalı!)
             res2 = tools_module.query_tactical_rag(
                 match_id=expected_id,
                 team_name="Fenerbahçe",
@@ -185,14 +178,13 @@ def test_query_tactical_rag_falls_back_to_local_manual_semantic_rag_when_db_offl
             )
             assert res2["status"] == "ok"
             assert res2["chunks"][0]["chunk_type"] == "tactics"
-            assert fake_splitter.split.call_count == 1  # Önbellek isabeti!
+            assert fake_splitter.split.call_count == 1
 
 
 def test_rag_switch_parser_callbacks_and_dynamic_instructions() -> None:
     from types import SimpleNamespace
     from goal_2_3_agent import agent as agent_module
 
-    # 1. Türkçe ve İngilizce kapatma/açma komutları ("rag kullanma" asla "rag kullan" ile çakışmamalı!)
     for off_msg in (
         "bugünün maçları nedir rag kullanma",
         "Bugünün UCL maçlarını analiz et (RAG kapalı)",
@@ -212,11 +204,9 @@ def test_rag_switch_parser_callbacks_and_dynamic_instructions() -> None:
         enabled, _ = agent_module.parse_rag_switch_from_text(on_msg, default_enabled=False)
         assert enabled is True, f"ON bekleniyordu: {on_msg}"
 
-    # 2. Komut yoksa varsayılan devreye girmeli
     assert agent_module.parse_rag_switch_from_text("bugünün UCL maçları", default_enabled=True)[0] is True
     assert agent_module.parse_rag_switch_from_text("bugünün UCL maçları", default_enabled=False)[0] is False
 
-    # 3. ADK context + before_tool_callback sert kilit kontrolü
     def _fake_ctx(text: str) -> SimpleNamespace:
         return SimpleNamespace(
             user_content=SimpleNamespace(parts=[SimpleNamespace(text=text)]),
@@ -234,7 +224,6 @@ def test_rag_switch_parser_callbacks_and_dynamic_instructions() -> None:
     ctx_off = _fake_ctx("bugünün UCL maçlarını analiz et, rag kullanma")
     ctx_on = _fake_ctx("bugünün UCL maçlarını analiz et")
 
-    # RAG KAPALI -> hem tekil hem toplu query_tactical_rag* engellenmeli, Transfermarkt çalışmalı
     blocked = agent_module._rag_switch_before_tool_callback(
         rag_tool, {"match_id": 123, "team_name": "Arsenal"}, ctx_off
     )
@@ -245,11 +234,9 @@ def test_rag_switch_parser_callbacks_and_dynamic_instructions() -> None:
     assert isinstance(blocked_batch, dict) and blocked_batch["status"] == "disabled_by_switch"
     assert agent_module._rag_switch_before_tool_callback(tm_tool, {}, ctx_off) is None
 
-    # RAG AÇIK -> serbest bırakılmalı (None döner)
     assert agent_module._rag_switch_before_tool_callback(rag_tool, {"match_id": 123}, ctx_on) is None
     assert agent_module._rag_switch_before_tool_callback(rag_batch_tool, {"queries": []}, ctx_on) is None
 
-    # Dinamik yönergeler: KAPALI iken Press Kit listesi gizlenmeli; AÇIK iken 18 dosya görünmeli
     res_instr_off = agent_module._research_instruction(ctx_off)
     assert "[RAG ŞALTERİ: KAPALI" in res_instr_off
     assert "[MANUEL MAÇ ÖNÜ RAG DOSYALARI MEVCUT (`match_previews/`)]" not in res_instr_off
@@ -261,7 +248,6 @@ def test_rag_switch_parser_callbacks_and_dynamic_instructions() -> None:
     assert "2026-12-08_Barcelona_vs_Manchester_City.md" in res_instr_on
     assert "2026-12-09_VfB_Stuttgart_vs_Lille.md" in res_instr_on
 
-    # Synthesizer yönergesi de şalter durumunu açıkça taşımalı
     assert "RAG ŞALTERİ DURUMU: KAPALI" in agent_module._synthesizer_instruction(ctx_off)
     assert "RAG ŞALTERİ DURUMU: AÇIK" in agent_module._synthesizer_instruction(ctx_on)
 

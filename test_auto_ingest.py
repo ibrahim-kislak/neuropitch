@@ -12,10 +12,8 @@ def test_compute_canonical_match_id_deterministic_and_pg_int32_safe() -> None:
     id1 = auto_ingest.compute_canonical_match_id("2026-12-02T18:00:00Z", "Galatasaray", "Beşiktaş")
     id2 = auto_ingest.compute_canonical_match_id("2026-12-02", "galatasaray", "Besiktas")
     id3 = auto_ingest.compute_canonical_match_id("2026-12-03", "Galatasaray", "Beşiktaş")
-    # Kulüp ekleri (FK / SFK / S.K.) eşleşmeli
     id_amed_short = auto_ingest.compute_canonical_match_id("2026-11-28", "Gaziantep FK", "Amed")
     id_amed_full = auto_ingest.compute_canonical_match_id("2026-11-28", "Gaziantep", "Amed SFK")
-    # Şehir içi rakipler (United vs City) ASLA çakışmamalı
     id_utd = auto_ingest.compute_canonical_match_id("2026-11-28", "Manchester United", "Arsenal")
     id_city = auto_ingest.compute_canonical_match_id("2026-11-28", "Manchester City", "Arsenal")
 
@@ -134,7 +132,7 @@ def test_smart_fallback_api_football_primary_success_no_espn_needed() -> None:
     assert summary["status"] == "ok"
     assert summary["fixture_data_source"] == "api_football"
     assert summary["fallback_triggered"] is False
-    assert summary["matches_processed"] == 1  # FT maç atlandı
+    assert summary["matches_processed"] == 1
     assert summary["chunks_inserted"] == 6
     assert mock_api_fx.call_count == 1
     assert mock_espn_fx.call_count == 0
@@ -149,7 +147,6 @@ def test_smart_fallback_api_football_primary_success_no_espn_needed() -> None:
     assert len(ingest_calls) == 2
     assert ingest_calls[0]["match_id"] == ingest_calls[1]["match_id"]
     assert {c["team"] for c in ingest_calls} == {"Galatasaray", "Beşiktaş"}
-    # Tek ham metin hem birleşik JSON istatistiklerini hem DuckDuckGo haberlerini içermeli
     assert "[BİRLEŞİK MAÇ İSTATİSTİKLERİ VE VERİ KAYNAĞI" in ingest_calls[0]["raw_text"]
     assert '"data_source": "api_football"' in ingest_calls[0]["raw_text"]
     assert "Torreira cezalı" in ingest_calls[0]["raw_text"]
@@ -195,7 +192,6 @@ def test_smart_fallback_plan_restriction_and_partial_field_merge_without_breakin
         ],
     }
 
-    # Maç 1 -> API-Football plan_restricted; Maç 2 -> API-Football partial (ev sahibi ok, deplasman None)
     api_stats_sequence = [
         {
             "stats_status": "plan_restricted",
@@ -245,16 +241,16 @@ def test_smart_fallback_plan_restriction_and_partial_field_merge_without_breakin
             "league_name": "Premier League",
             "home_team_resolved": "Liverpool",
             "away_team_resolved": "Leeds United",
-            "home_home_gf": 1.99,  # API-Football'daki 2.40 korunmalı!
-            "home_home_ga": 0.99,  # API-Football'daki 0.80 korunmalı!
-            "away_away_gf": 1.10,  # ESPN'den tamamlanmalı
-            "away_away_ga": 1.65,  # ESPN'den tamamlanmalı
+            "home_home_gf": 1.99,
+            "home_home_ga": 0.99,
+            "away_away_gf": 1.10,
+            "away_away_ga": 1.65,
             "league_home_gf": 1.50,
             "league_away_gf": 1.20,
             "home_rest_days": 4,
-            "away_rest_days": 5,  # ESPN'den tamamlanmalı
+            "away_rest_days": 5,
             "home_recent_total_goals": [9, 9],
-            "away_recent_total_goals": [2, 3, 1, 2],  # ESPN'den tamamlanmalı
+            "away_recent_total_goals": [2, 3, 1, 2],
         },
     ]
 
@@ -291,9 +287,8 @@ def test_smart_fallback_plan_restriction_and_partial_field_merge_without_breakin
     assert summary["failed_matches"] == 0
     assert mock_espn_st.call_count == 2
     assert mock_ddg.call_count == 2
-    assert len(ingest_calls) == 4  # 2 maç x 2 takım
+    assert len(ingest_calls) == 4
 
-    # Maç 1: Fikstür (hakem) API-Football'dan, istatistikler ESPN'den -> birleşik etiket api_football+espn_live
     m1 = summary["results"][0]
     assert m1["data_source"] == "api_football+espn_live"
     assert m1["stats_status"] == "ok"
@@ -303,7 +298,6 @@ def test_smart_fallback_plan_restriction_and_partial_field_merge_without_breakin
     assert m1["field_sources"]["fixture"] == "api_football"
     assert m1["field_sources"]["home_home_gf"] == "espn_live"
 
-    # Maç 2: Kısmi alan merge -> API-Football sağlam değerleri korunup eksikler ESPN'den doldurulmuş olmalı
     m2 = summary["results"][1]
     assert m2["data_source"] == "api_football+espn_live"
     assert m2["stats_status"] == "ok"
@@ -315,7 +309,6 @@ def test_smart_fallback_plan_restriction_and_partial_field_merge_without_breakin
     assert m2["field_sources"]["away_away_gf"] == "espn_live"
     assert m2["field_sources"]["away_recent_total_goals"] == "espn_live"
 
-    # JSON serializability + tek ham metinde birleşim kontrolü
     dumped = json.dumps(summary, ensure_ascii=False)
     assert "api_football+espn_live" in dumped
     assert "Kane injured" in ingest_calls[0]["raw_text"]
@@ -341,7 +334,7 @@ def test_smart_fallback_fixture_error_falls_back_to_espn_safely() -> None:
                 "status": "NS",
                 "league_id": 39,
                 "league_name": "Premier League",
-                "home_team_id": 364,  # ESPN team ID -> API-Football'a gönderilmemeli!
+                "home_team_id": 364,
                 "home_team": "Liverpool",
                 "away_team_id": 368,
                 "away_team": "Everton",
@@ -402,7 +395,6 @@ def test_smart_fallback_fixture_error_falls_back_to_espn_safely() -> None:
     assert mock_espn_fx.call_count == 1
     assert mock_espn_st.call_count == 1
     assert mock_ingest.call_count == 0
-    # ESPN team_id'leri (364/368) API-Football'a yanlış takım eşleşmesi yaratacak şekilde gönderilmemeli
     assert seen_api_stats_kwargs[0]["home_team_id"] is None
     assert seen_api_stats_kwargs[0]["away_team_id"] is None
     assert summary["results"][0]["data_source"] == "espn_live"

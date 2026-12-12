@@ -91,7 +91,6 @@ def test_ingest_match_data_full_pipeline_and_parameterized_sql() -> None:
     assert result["status"] == "ok", result
     assert result["inserted_count"] == 3
     assert result["chunk_types"] == ["injuries", "tactics", "motivation"]
-    # 404 fallback çalışmış ve 2./3. chunk'ta ölü model tekrar denenmemiş olmalı
     assert result["splitter_model_used"] != "gemini-1.5-flash"
     assert result["embedding_model_used"] == "gemini-embedding-001"
     assert fake_client._embed_models_tried == [
@@ -100,7 +99,6 @@ def test_ingest_match_data_full_pipeline_and_parameterized_sql() -> None:
         "gemini-embedding-001",
         "gemini-embedding-001",
     ]
-    # Tüm SQL çağrıları katı parametrik INSERT olmalı
     assert len(executed_calls) == 3
     for sql, params in executed_calls:
         assert sql == ingestion.INSERT_MATCH_CONTEXT_SQL
@@ -122,14 +120,12 @@ def test_ingest_match_data_handles_empty_and_errors_cleanly() -> None:
 
 
 def test_parse_split_payload_resilient_against_malformed_json() -> None:
-    # 1. Sondaki fazla virgül (trailing comma) onarılmalı
     trailing_comma = '{"injuries": "Torreira cezalı", "tactics": "4-2-3-1 pres", "motivation": "Derbi",}'
     parsed_tc = ingestion._parse_split_payload(trailing_comma)
     assert parsed_tc["injuries"] == "Torreira cezalı"
     assert parsed_tc["tactics"] == "4-2-3-1 pres"
     assert parsed_tc["motivation"] == "Derbi"
 
-    # 2. Etrafında serbest metin + markdown çiti + ham satır sonu içeren bozuk JSON
     wrapped_noisy = (
         "İşte JSON çıktısı:\n```json\n"
         '{"injuries": "Sakat yok",\n"tactics": "Kontra atak\nhızlı geçiş", "motivation": "Yüksek",}\n'
@@ -140,13 +136,11 @@ def test_parse_split_payload_resilient_against_malformed_json() -> None:
     assert "Kontra atak" in parsed_noisy["tactics"]
     assert parsed_noisy["motivation"] == "Yüksek"
 
-    # 3. Kaçışsız bozuk yapıdan regex kurtarma
     broken_recoverable = '{"injuries": "Stoper sakat", "tactics": "4-3-3 dengeli" BROKEN_TAIL'
     parsed_rec = ingestion._parse_split_payload(broken_recoverable)
     assert parsed_rec["injuries"] == "Stoper sakat"
     assert parsed_rec["tactics"] == "4-3-3 dengeli"
 
-    # 4. Tamamen anlamsız / bozuk metin ASLA JSONDecodeError fırlatmamalı
     totally_broken = "Üzgünüm, JSON üretemedim {{{ bozuk"
     parsed_broken = ingestion._parse_split_payload(totally_broken)
     assert parsed_broken == {"injuries": "", "tactics": "", "motivation": ""}

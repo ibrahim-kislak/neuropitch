@@ -33,11 +33,8 @@ def test_build_match_lambda_normal_and_fatigue() -> None:
         home_rest_days=9,
         away_rest_days=2,
     )
-    # home_attack = 1.8/1.5 = 1.2, away_def_vuln = 1.5/1.5 = 1.0 -> 1.2 * 1.0 * 1.5 = 1.8
     assert math.isclose(res["base_lambda_home"], 1.8, rel_tol=1e-4)
-    # away_attack = 1.2/1.2 = 1.0, home_def_vuln = 0.9/1.2 = 0.75 -> 1.0 * 0.75 * 1.2 = 0.9
     assert math.isclose(res["base_lambda_away"], 0.9, rel_tol=1e-4)
-    # Dinlenme çarpanı geçici olarak devre dışı (her rest_days değerinde sabit 1.0)
     assert res["home_rest_modifier"] == 1.0
     assert res["away_rest_modifier"] == 1.0
     assert res["rest_modifier_status"] == "disabled_neutral_1.0"
@@ -65,7 +62,6 @@ def test_apply_injury_adjustment_and_clamping() -> None:
         base_lambda_home=1.6,
         base_lambda_away=1.0,
         home_absences=[
-            # 0.90 gibi aşırı değer tek oyuncu tavanı 0.18'e clamp'lenmeli
             {"player": "Star Striker", "role": "Forvet", "attack_drop": 0.90, "defense_vuln": 0.0},
             {"player": "Anchor DM", "role": "Ön Libero", "attack_drop": 0.05, "defense_vuln": 0.20},
         ],
@@ -73,11 +69,8 @@ def test_apply_injury_adjustment_and_clamping() -> None:
             {"player": "Center Back", "role": "Stoper", "attack_drop": 0.0, "defense_vuln": 0.15},
         ],
     )
-    # Azalan verim doygunluğu: raw_home_atk = 0.18 + 0.05 = 0.23 -> 0.30 * (1 - exp(-0.23/0.30))
     eff_home_atk = 0.30 * (1.0 - math.exp(-0.23 / 0.30))
-    # raw_away_def = 0.15 -> 0.25 * (1 - exp(-0.15/0.25))
     eff_away_def = 0.25 * (1.0 - math.exp(-0.15 / 0.25))
-    # raw_home_def = 0.15 (0.20 -> 0.15 clamp) -> 0.25 * (1 - exp(-0.15/0.25))
     eff_home_def = 0.25 * (1.0 - math.exp(-0.15 / 0.25))
 
     expected_home = 1.6 * (1.0 - eff_home_atk) * (1.0 + eff_away_def)
@@ -87,7 +80,6 @@ def test_apply_injury_adjustment_and_clamping() -> None:
     assert math.isclose(res["total_adj_lambda"], expected_home + expected_away, abs_tol=1e-3)
     assert "NET UYGULANAN TAKIM ÇARPANLARI" in res["adjustment_summary"][-1]
 
-    # 8 oyunculu ekstrem sakatlık krizinde bile asla -%130 veya +%60 patlaması olmamalı!
     crisis = apply_injury_adjustment(
         base_lambda_home=1.8,
         base_lambda_away=1.5,
@@ -112,7 +104,6 @@ def test_away_absences_auto_hydrated_from_transfermarkt_cache() -> None:
             {"player": "Jordan Lotomba", "position": "Right-Back", "category": "Injury", "games_missed": "3"},
         ],
     )
-    # LLM deplasman sakatlıklarını boş [] bırakmış gibi simüle et
     res = evaluate_matches_batch(
         [
             {
@@ -127,14 +118,13 @@ def test_away_absences_auto_hydrated_from_transfermarkt_cache() -> None:
                 "home_recent_total_goals": [2, 3, 2, 4, 2],
                 "away_recent_total_goals": [3, 2, 3, 1, 2],
                 "home_absences": [],
-                "away_absences": [],  # LLM unuttu!
+                "away_absences": [],
             }
         ]
     )
     ev = res["evaluations"][0]
     assert ev["audit_trail"]["away_absences_count"] == 3
     assert ev["audit_trail"]["net_injury_multipliers"]["away_defense_vuln_pct"] > 10.0
-    # Feyenoord savunma eksikleri Viking'in beklenen golünü artırmış olmalı
     assert ev["audit_trail"]["after_injury_lambda_home"] > ev["audit_trail"]["base_lambda_home"]
     tm.clear_transfermarkt_cache()
 
@@ -143,19 +133,16 @@ def test_calculate_poisson_2_3_goals_dixon_coles() -> None:
     res = calculate_poisson_2_3_goals(adj_lambda_home=1.45, adj_lambda_away=1.05, rho=-0.08)
     total_prob = res["prob_0_1_goals"] + res["prob_2_3_goals"] + res["prob_4_plus_goals"]
     assert math.isclose(total_prob, 1.0, abs_tol=1e-3)
-    # Toplam lambda = 2.5 civarında 2-3 gol olasılığı genelde ~0.48-0.55 bandındadır
     assert 0.45 <= res["prob_2_3_goals"] <= 0.60
     assert len(res["most_likely_scores"]) == 5
     probs = [item["probability"] for item in res["most_likely_scores"]]
     assert probs == sorted(probs, reverse=True)
 
-    # Dixon-Coles rho=-0.08, rho=0.0'a göre 0-0 ve 1-1 olasılıklarını artırmalı
     res_no_dc = calculate_poisson_2_3_goals(adj_lambda_home=1.45, adj_lambda_away=1.05, rho=0.0)
     assert res["prob_2_3_goals"] != res_no_dc["prob_2_3_goals"]
 
 
 def test_analyze_goal_band_consistency() -> None:
-    # İstikrarlı 2-3 gol profili
     stable = analyze_goal_band_consistency(
         home_recent_total_goals=[2, 3, 2, 2, 3, 2, 3, 1, 2, 3],
         away_recent_total_goals=[2, 2, 3, 3, 2, 2, 3, 2, 4, 2],
@@ -170,7 +157,6 @@ def test_analyze_goal_band_consistency() -> None:
     )
     assert stable["stability_score"] >= 80.0
 
-    # Dağınık / yüksek varyanslı profil
     volatile = analyze_goal_band_consistency(
         home_recent_total_goals=[0, 5, 1, 6, 0, 4, 1, 5],
         away_recent_total_goals=[0, 6, 0, 5, 1, 4, 0, 5],
@@ -228,7 +214,6 @@ def test_compute_team_goal_averages_and_league_ref() -> None:
     assert math.isclose(res["league_home_gf"], 1.62, abs_tol=1e-4)
     assert res["league_reference_used"] == "premier league"
 
-    # 0 oynanan maç güvenli fallback testi
     zero = compute_team_goal_averages(0, 0, 0, 0, 0, 0, league_name="Süper Lig")
     assert math.isclose(zero["home_home_gf"], 1.56, abs_tol=1e-4)
     assert math.isclose(zero["away_away_gf"], 1.22, abs_tol=1e-4)
@@ -323,7 +308,6 @@ def test_evaluate_matches_batch_supports_both_api_and_web_fallback() -> None:
 
 
 def test_evaluate_contextual_motivation_bypass_and_active() -> None:
-    # 1. Standart ara hafta lig maçı (ör. Serie A 12. hafta) -> erken çıkış / nötr 1.0
     bypassed = evaluate_contextual_motivation(
         match_format="league",
         is_critical_week=False,
@@ -337,7 +321,6 @@ def test_evaluate_contextual_motivation_bypass_and_active() -> None:
     assert bypassed["home_attack_modifier"] == 1.0
     assert bypassed["away_defense_modifier"] == 1.0
 
-    # 2. Şampiyonlar Ligi / Avrupa Ligi (tournament) -> aktif motivasyon düzeltmesi
     ucl = evaluate_contextual_motivation(
         match_format="tournament",
         is_critical_week=False,
@@ -349,7 +332,6 @@ def test_evaluate_contextual_motivation_bypass_and_active() -> None:
     assert ucl["home_attack_modifier"] > 1.0
     assert ucl["away_attack_modifier"] < 1.0
 
-    # 3. Standart ligin son 3 haftası (is_critical_week=True) -> aktif motivasyon düzeltmesi
     final_weeks = evaluate_contextual_motivation(
         match_format="league",
         is_critical_week=True,
@@ -362,11 +344,9 @@ def test_evaluate_contextual_motivation_bypass_and_active() -> None:
 
 
 def test_anti_hallucination_guard_and_player_name_alias() -> None:
-    # 1. Doğrulanmış gol verisi olmayan maç uydurma Poisson üretmemeli
     missing = evaluate_matches_batch([{"match_name": "Unknown vs Team", "league_name": "Premier League"}])
     assert missing["evaluations"][0]["status"] == "insufficient_data"
 
-    # 2. player_name anahtarı da player gibi tanınmalı
     adj = apply_injury_adjustment(
         base_lambda_home=1.5,
         base_lambda_away=1.0,
@@ -400,7 +380,6 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
             "chaos_risk": {"chaos_score": chaos, "risk_level": risk},
         }
 
-    # 8 uygun maç + 2 reddedilmesi gereken maç (biri 4+ kopma riski, biri High kaos)
     evals = [
         _mock_eval("Match A", 0.50, 0.25, 0.25, 78.0, 30.0),
         _mock_eval("Match B", 0.49, 0.28, 0.23, 70.0, 32.0),
@@ -414,7 +393,6 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
         _mock_eval("High Chaos Derby", 0.48, 0.26, 0.26, 75.0, 82.0, "High"),
     ]
 
-    # 1. Saf 2-3 Gol modu (include_alternative_markets=False, 3 kupon)
     bundle = build_2_3_goal_coupons(evals, num_coupons=3, include_alternative_markets=False)
     assert bundle["status"] == "ok"
     assert bundle["eligible_match_count"] == 8
@@ -424,7 +402,6 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
     coupons = bundle["coupons"]
     coupon_sets = [frozenset(m["match_name"] for m in c["matches"]) for c in coupons]
 
-    # Her kupon 2-4 maç olmalı, hiçbir kupon aynı olmamalı ve ikili çakışma <= 1 olmalı
     for c in coupons:
         assert 2 <= c["leg_count"] <= 4
         expected_prob = math.prod(m["selected_market_prob"] for m in c["matches"])
@@ -439,13 +416,11 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
             assert coupon_sets[i] != coupon_sets[j]
             assert len(coupon_sets[i] & coupon_sets[j]) <= 1
 
-    # Az maçlı senaryo (tam 3 uygun maç -> 3 adet 2'li kupon, max 1 ortak maç)
     small = build_2_3_goal_coupons(evals[:3])
     assert small["coupons_generated"] == 3
     assert all(c["leg_count"] == 2 for c in small["coupons"])
     assert all(ov["shared_count"] <= 1 for ov in small["pairwise_overlaps"])
 
-    # 2. Varsayılan Çoklu-Market Modu (2-3 Gol + 2.5 Üst + 2.5 Alt -> 4 kupon)
     multi_evals = [
         _mock_eval("Juve - Udinese", 0.48, 0.34, 0.18, 72.0, 40.0),
         _mock_eval("Lazio - Atalanta", 0.47, 0.23, 0.30, 68.0, 44.0),
@@ -501,7 +476,6 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
             },
         },
         {
-            # Yüksek kaoslu 2.5 Üst maçı ASLA kupona girmemeli!
             **_mock_eval("Crazy Derby Over", 0.30, 0.07, 0.63, 40.0, 81.0, "High"),
             "poisson_2_3_goals": {
                 "prob_2_3_goals": 0.30,
@@ -530,12 +504,9 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
         assert "Crazy Derby Over" not in {m["match_name"] for m in c["matches"]}
         all_markets_used.update(m["selected_market"] for m in c["matches"])
 
-    # Tüm 3 market (2-3 Gol, 2.5 Üst, 2.5 Alt) kuponlara dağılmış olmalı
     assert all_markets_used == {"2-3 Gol", "2.5 Üst", "2.5 Alt"}
-    # Kupon 2 saf 2-3 Gol odaklı, Kupon 3 Alt/Üst odaklı olmalı
     assert all(m["selected_market"] == "2-3 Gol" for m in multi_bundle["coupons"][1]["matches"])
     assert all(m["selected_market"] in {"2.5 Üst", "2.5 Alt"} for m in multi_bundle["coupons"][2]["matches"])
-    # Her kupon çiftinde maksimum 1 ortak maç
     for i in range(len(multi_sets)):
         for j in range(i + 1, len(multi_sets)):
             assert multi_sets[i] != multi_sets[j]
@@ -543,15 +514,12 @@ def test_build_2_3_goal_coupons_diversity_overlap_and_probability() -> None:
 
 
 def test_alternative_market_labeling_over_under_2_5() -> None:
-    # 1. Poisson 2.5 Üst + 2.5 Alt toplamı 1.0 olmalı
     poi = calculate_poisson_2_3_goals(adj_lambda_home=1.9, adj_lambda_away=1.6)
     assert math.isclose(poi["prob_over_2_5"] + poi["prob_under_2_5"], 1.0, abs_tol=1e-3)
 
-    # 2. evaluate_matches_batch: 4+ > %36 -> Alternatif: 2.5 Üst, 0-1 > %42 -> Alternatif: 2.5 Alt, High Kaos -> Elendi
     res = evaluate_matches_batch(
         [
             {
-                # Yüksek gollü maç (4+ > %36) -> Alternatif: 2.5 Üst
                 "match_name": "High Scoring Match",
                 "league_name": "Premier League",
                 "home_home_gf": 2.4,
@@ -571,7 +539,6 @@ def test_alternative_market_labeling_over_under_2_5() -> None:
                 "referee_card_avg": 3.8,
             },
             {
-                # Kısır maç (0-1 > %42) -> Alternatif: 2.5 Alt
                 "match_name": "Low Scoring Match",
                 "league_name": "Serie A",
                 "home_home_gf": 0.7,
@@ -591,7 +558,6 @@ def test_alternative_market_labeling_over_under_2_5() -> None:
                 "referee_card_avg": 3.5,
             },
             {
-                # Dengeli 2-3 gol ama High kaos -> Elendi
                 "match_name": "High Chaos Balanced",
                 "league_name": "Süper Lig",
                 "home_home_gf": 1.4,
@@ -635,7 +601,6 @@ def test_query_tactical_rag_toolbox_and_postgres_fallback() -> None:
     fake_embedder.embed_text.return_value = [0.002] * 768
     fake_embedder.last_model_used = "gemini-embedding-001"
 
-    # 1. Birincil yol: GenAI Toolbox (`ToolboxToolset` -> `get_tactical_context`)
     with (
         patch.object(tools_module, "_get_rag_embedder", return_value=fake_embedder),
         patch.object(
@@ -662,7 +627,6 @@ def test_query_tactical_rag_toolbox_and_postgres_fallback() -> None:
     assert mock_tb.call_args.kwargs["team_name"] == "galatasaray"
     assert mock_tb.call_args.kwargs["query_vector"].startswith("[")
 
-    # 2. Yedek yol: Toolbox kapalı -> doğrudan parametrik PostgreSQL sorgusu
     with (
         patch.object(tools_module, "_get_rag_embedder", return_value=fake_embedder),
         patch.object(
@@ -687,7 +651,6 @@ def test_query_tactical_rag_toolbox_and_postgres_fallback() -> None:
     assert "Şampiyonluk maçı" in res_pg["context_text"]
     assert mock_pg.call_count == 1
 
-    # 3. İkisi de kapalıysa çökmeden `unavailable` dönmeli
     with (
         patch.object(tools_module, "_get_rag_embedder", return_value=fake_embedder),
         patch.object(
@@ -711,7 +674,6 @@ def test_query_tactical_rag_toolbox_and_postgres_fallback() -> None:
 
 
 def test_borderline_zone_warnings() -> None:
-    # 1. Real Madrid örneği: 4+ = %33.75 (%32–%36 aralığı) -> 2-3 Gol Adayı + Sınır Uyarısı
     near_upper = tools_module._classify_match_recommendation(
         p23=0.4643, p01=0.1982, p4p=0.3375, chaos_score=45.0, risk_level="Medium"
     )
@@ -719,7 +681,6 @@ def test_borderline_zone_warnings() -> None:
     assert near_upper["borderline_warning"] is True
     assert near_upper["borderline_zone"] == "borderline_2_3_vs_over_2_5"
 
-    # 2. Üst eşiği kıl payı aşan (%36–%40) -> Alternatif: 2.5 Üst + Sınır Uyarısı
     just_over = tools_module._classify_match_recommendation(
         p23=0.4500, p01=0.1800, p4p=0.3720, chaos_score=45.0, risk_level="Medium"
     )
@@ -727,14 +688,12 @@ def test_borderline_zone_warnings() -> None:
     assert just_over["borderline_warning"] is True
     assert just_over["borderline_zone"] == "borderline_over_2_5_vs_2_3"
 
-    # 3. Net 2.5 Üst (%66.57) -> sınır uyarısı OLMAMALI
     clear_over = tools_module._classify_match_recommendation(
         p23=0.2800, p01=0.0543, p4p=0.6657, chaos_score=45.0, risk_level="Medium"
     )
     assert clear_over["recommendation_label"] == "Alternatif: 2.5 Üst"
     assert clear_over["borderline_warning"] is False
 
-    # 4. Alt sınır (%38–%42) -> 2-3 Gol Adayı + Sınır Uyarısı
     near_lower = tools_module._classify_match_recommendation(
         p23=0.4600, p01=0.3950, p4p=0.1450, chaos_score=35.0, risk_level="Low"
     )
@@ -742,7 +701,6 @@ def test_borderline_zone_warnings() -> None:
     assert near_lower["borderline_warning"] is True
     assert near_lower["borderline_zone"] == "borderline_2_3_vs_under_2_5"
 
-    # 5. Alt eşiği kıl payı aşan (%42–%46) -> Alternatif: 2.5 Alt + Sınır Uyarısı
     just_under = tools_module._classify_match_recommendation(
         p23=0.4450, p01=0.4350, p4p=0.1200, chaos_score=35.0, risk_level="Low"
     )
@@ -750,7 +708,6 @@ def test_borderline_zone_warnings() -> None:
     assert just_under["borderline_warning"] is True
     assert just_under["borderline_zone"] == "borderline_under_2_5_vs_2_3"
 
-    # 6. Tam orta 2-3 Gol (%48.3, 0-1=%28, 4+=%23.7) -> sınır uyarısı OLMAMALI
     clean_2_3 = tools_module._classify_match_recommendation(
         p23=0.4830, p01=0.2800, p4p=0.2370, chaos_score=38.0, risk_level="Low"
     )
@@ -783,7 +740,6 @@ def test_evaluate_matches_batch_auto_hydrates_missing_recent_goals_from_cache() 
         }
     )
 
-    # LLM son maç gol listelerini boş/eksik göndermiş gibi simüle et
     res = evaluate_matches_batch(
         [
             {
@@ -820,10 +776,6 @@ def test_injury_shadowing_negative_percentage_scaling_and_handoff_warning() -> N
 
     tm.clear_transfermarkt_cache()
     try:
-        # 1. Stuttgart vs Lille "Yanik Spalt" kök neden reprodüksiyonu:
-        # TM önbelleğinde 4 doğrulanmış eksik var; LLM ilk 3 oyuncuyu ağırlıksız {player, position}
-        # olarak kopyalayıp sadece Yanik Spalt'ı listeden atlıyor. Eskiden ilk 3 oyuncu _player_already_listed
-        # nedeniyle gölgelenip 0.0 olduğu için düşüyordu; şimdi 4'ü de eksiksiz uygulanmalı!
         tm._register_verified_team_absences(
             "VfB Stuttgart",
             "VfB Stuttgart",
@@ -867,13 +819,9 @@ def test_injury_shadowing_negative_percentage_scaling_and_handoff_warning() -> N
         assert audit["tm_verified_count"] == 4
         assert audit["applied_absences_count"] == 4
         assert audit["injury_handoff_warning"] is None
-        # 2 stoper + 1 merkez orta saha savunma zaafı: raw_def = 0.09 + 0.09 + 0.04 = 0.22 -> > %12
         assert audit["net_injury_multipliers"]["home_defense_vuln_pct"] > 12.0
-        # Lille santrafor eksiği: raw_atk = 0.11 -> < -%9
         assert audit["net_injury_multipliers"]["away_attack_change_pct"] < -9.0
 
-        # 2. Negatif değer (-0.12), tam sayı yüzde (15 / -15 / "-12%") ve alternatif anahtar (attack_impact) testi:
-        # 15 veya -15 doğrudan 0.18 tavanına yapışmamalı, önce /100.0 ile 0.15'e ölçeklenmeli!
         tm.clear_transfermarkt_cache()
         expected_eff_015 = 0.30 * (1.0 - math.exp(-0.15 / 0.30))
         expected_eff_018 = 0.30 * (1.0 - math.exp(-0.18 / 0.30))
@@ -900,7 +848,6 @@ def test_injury_shadowing_negative_percentage_scaling_and_handoff_warning() -> N
             abs_tol=1e-4,
         )
 
-        # Negatif attack_drop (-0.12) gönderildiğinde TM önbelleğini gölgelemek yerine +0.12 olarak uygulanmalı
         tm._register_verified_team_absences(
             "Borussia Dortmund",
             "Borussia Dortmund",
@@ -928,7 +875,6 @@ def test_injury_shadowing_negative_percentage_scaling_and_handoff_warning() -> N
         assert audit_neg["injury_handoff_warning"] is None
         assert audit_neg["net_injury_multipliers"]["home_attack_change_pct"] < -9.5
 
-        # 3. Koruma 2: tm_verified_count > 0 iken applied_absences_count == 0 kalırsa injury_handoff_warning üretilmeli
         with patch.object(
             tools_module,
             "_transfermarkt_row_to_impact",
@@ -969,9 +915,6 @@ def test_tournament_auto_detection_ucl_uel_uecl_and_neutral_calibration() -> Non
 
     api_football.clear_api_cache()
     try:
-        # 1. data_source="espn_live (uefa.champions)" iken LLM match_format="league" geçse bile
-        # deterministik olarak "tournament" zorlanmalı ve LLM motivasyon göndermediğinde (neutral)
-        # çarpanlar 1.0 kalarak lambdayı aşırı şişirmemeli!
         res_ucl = evaluate_matches_batch(
             [
                 {
@@ -991,7 +934,6 @@ def test_tournament_auto_detection_ucl_uel_uecl_and_neutral_calibration() -> Non
         ev_ucl = res_ucl["evaluations"][0]
         assert ev_ucl["contextual_motivation"]["match_format"] == "tournament"
         assert ev_ucl["audit_trail"]["motivation_status"] == "applied_tournament_context"
-        # Motivasyon seviyesi gönderilmediğinde ("neutral") çarpanlar tam 1.0 kalmalı, lambda şişmemeli
         assert ev_ucl["contextual_motivation"]["home_attack_modifier"] == 1.0
         assert ev_ucl["contextual_motivation"]["away_attack_modifier"] == 1.0
         assert ev_ucl["contextual_motivation"]["home_defense_modifier"] == 1.0
@@ -1002,7 +944,6 @@ def test_tournament_auto_detection_ucl_uel_uecl_and_neutral_calibration() -> Non
             abs_tol=1e-6,
         )
 
-        # 2. Conference League (league_id=848, "uefa.europa.conf", "uecl") + cached_stats merge testi
         api_football._register_verified_match_stats(
             {
                 "stats_status": "ok",
@@ -1022,7 +963,6 @@ def test_tournament_auto_detection_ucl_uel_uecl_and_neutral_calibration() -> Non
         res_uecl = evaluate_matches_batch(
             [
                 {
-                    # LLM league_id ve data_source'u hiç göndermemiş ve match_format="league" geçmiş
                     "canonical_match_id": 848001,
                     "match_name": "Chelsea vs Fiorentina",
                     "home_team": "Chelsea",
@@ -1043,7 +983,6 @@ def test_tournament_auto_detection_ucl_uel_uecl_and_neutral_calibration() -> Non
                     "away_away_ga": 1.3,
                 },
                 {
-                    # Yanlış pozitif koruması ("Samuel" içinde "uel" harfleri geçse bile kelime sınırı korumalı)
                     "match_name": "Brentford vs Arsenal",
                     "league_name": "Premier League (Ref: Samuel Barrott)",
                     "data_source": "espn_live (eng.1)",
