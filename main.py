@@ -72,7 +72,6 @@ def _parse_league_ids(raw: str | None) -> list[int]:
 
 def _collect_inputs(args: argparse.Namespace) -> tuple[str, str, list[int], int | None]:
     default_from = date.today().isoformat()
-    # API-Football ücretsiz planı dün–bugün–yarın (+/- 1 gün) aralığına izin verir
     default_to = (date.today() + timedelta(days=1)).isoformat()
 
     if args.date_from and args.date_to:

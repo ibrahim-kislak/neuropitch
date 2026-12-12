@@ -26,7 +26,6 @@ ESPN_BASE_URL = "https://site.api.espn.com"
 ESPN_TIMEOUT_SECONDS = 12
 ESPN_USER_AGENT = "Mozilla/5.0 (compatible; NeuroPitch-Agent/1.0)"
 
-# API-Football League ID -> (ESPN slug, lig adı)
 LEAGUE_ID_TO_ESPN: dict[int, tuple[str, str]] = {
     2: ("uefa.champions", "UEFA Champions League"),
     3: ("uefa.europa", "UEFA Europa League"),
@@ -43,7 +42,6 @@ LEAGUE_ID_TO_ESPN: dict[int, tuple[str, str]] = {
     218: ("aut.1", "Austrian Bundesliga"),
 }
 
-# Günlük bellek içi önbellekler
 _ESPN_STANDINGS_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
 _ESPN_SCHEDULE_CACHE: dict[tuple[str, str, str], dict[str, Any]] = {}
 _ESPN_SCOREBOARD_CACHE: dict[tuple[str, str, str], dict[str, Any]] = {}
@@ -105,14 +103,13 @@ def _espn_get(path: str) -> tuple[dict[str, Any] | None, str | None]:
         return None, f"ESPN zaman aşımı ({ESPN_TIMEOUT_SECONDS} sn)."
     except json.JSONDecodeError as exc:
         return None, f"ESPN JSON hatası: {exc}"
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:
         return None, f"Beklenmeyen ESPN hatası: {exc}"
 
 
 def _normalize_team_name(name: str) -> str:
     """Türkçe/Avrupa aksanlarını sadeleştirip küçük harf ASCII biçimine çevirir."""
     text = (name or "").strip().lower()
-    # Türkçe özel karakter eşlemesi (özellikle ı -> i)
     tr_map = str.maketrans({"ı": "i", "ğ": "g", "ü": "u", "ş": "s", "ö": "o", "ç": "c"})
     text = text.translate(tr_map)
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
@@ -120,7 +117,6 @@ def _normalize_team_name(name: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-# Yalnızca yasal kulüp ekleri (united/city/town/real gibi şehir içi ayırt ediciler KORUNUR)
 _CLUB_SUFFIX_STOPWORDS = frozenset(
     {
         "fc",
@@ -238,8 +234,6 @@ def _get_standings_entries(slug: str) -> tuple[list[dict[str, Any]] | None, str 
     return entries, None
 
 
-# Empirik Bayes (Prior Shrinkage) sabiti: dar örneklemde (ör. UCL 2 iç/2 dış maç)
-# 0.0 GA veya 4.5 GF gibi uç sapmaları lig ortalamasına doğru dengeli biçimde çeker.
 BAYES_PRIOR_MATCHES = 4.0
 OPPOSITE_VENUE_WEIGHT = 0.35
 
@@ -295,7 +289,6 @@ def _compute_league_averages_from_standings(
     if total_games <= 0 or total_goals <= 0:
         return ref_home, ref_away
 
-    # Her maç 2 takımın gamesPlayed toplamına 2 olarak yansır -> maç başı toplam gol = 2 * (total_goals / total_games)
     avg_goals_per_match = 2.0 * (total_goals / total_games)
     ref_total = ref_home + ref_away
     home_share = ref_home / ref_total if ref_total > 0 else 0.56
@@ -336,7 +329,6 @@ def _analyze_team_schedule(
 
         ev_date = str(ev.get("date") or "")[:10]
         if upcoming_iso and ev_date >= upcoming_iso:
-            # Maç gününde bitmiş/devam eden veya gelecek kayıtları hariç tut (sızıntısız analiz)
             continue
 
         competitors = comp.get("competitors") or []
@@ -377,7 +369,6 @@ def _analyze_team_schedule(
             }
         )
 
-    # En yeniden en eskiye sırala
     finished.sort(key=lambda x: x["date"], reverse=True)
 
     side_matches = [m for m in finished if m["home_away"] == side]
@@ -406,12 +397,10 @@ def _analyze_team_schedule(
     raw_side_gf = (sum_side_gf / n_side) if n_side > 0 else (sum_other_gf / max(1, n_other))
     raw_side_ga = (sum_side_ga / n_side) if n_side > 0 else (sum_other_ga / max(1, n_other))
 
-    # Empirik Bayes Shrinkage: saha maçları (1.0x) + ters saha genel form (0.35x, saha katsayılı) + lig prior (K=4.0 maç)
     resolved_prior_gf = float(prior_gf) if (prior_gf is not None and prior_gf > 0) else (1.55 if side == "home" else 1.22)
     resolved_prior_ga = float(prior_ga) if (prior_ga is not None and prior_ga > 0) else (1.22 if side == "home" else 1.55)
     k_prior = max(0.0, float(prior_weight))
 
-    # Ters sahadaki gol üretimi saha avantajına göre ölçeklenir (evde daha çok atılır, deplasmanda daha çok yenir)
     gf_venue_scale = 1.14 if side == "home" else 0.88
     ga_venue_scale = 0.88 if side == "home" else 1.14
 

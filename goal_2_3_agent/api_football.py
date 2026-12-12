@@ -21,11 +21,10 @@ from urllib.request import Request, urlopen
 
 try:
     from dotenv import load_dotenv
-except ImportError:  # pragma: no cover - python-dotenv opsiyonel fallback
+except ImportError:
     load_dotenv = None
 
 
-# Top 10 Avrupa Ligi + Süper Lig + UEFA Kulüp Kupaları (API-Football v3 League ID'leri)
 DEFAULT_TARGET_LEAGUES: dict[int, str] = {
     2: "UEFA Champions League",
     3: "UEFA Europa League",
@@ -45,14 +44,11 @@ DEFAULT_TARGET_LEAGUES: dict[int, str] = {
 DEFAULT_BASE_URL = "https://v3.football.api-sports.io"
 REQUEST_TIMEOUT_SECONDS = 15
 
-# Günlük bellek içi önbellekler (anahtar: (gün_iso, ...))
 _FIXTURES_BY_DATE_CACHE: dict[tuple[str, str], list[dict[str, Any]]] = {}
 _FIXTURES_BY_LEAGUE_CACHE: dict[tuple[str, int, str, str, int], list[dict[str, Any]]] = {}
 _STANDINGS_CACHE: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
 _RECENT_MATCHES_CACHE: dict[tuple[str, int, int], list[dict[str, Any]]] = {}
-# Günlük ücretsiz plan sezon/kota kısıtı önbelleği (aynı sezonda gereksiz istekleri önler)
 _BLOCKED_SEASONS_CACHE: dict[tuple[str, int], str] = {}
-# `fixture_agent` -> `quant_analyst_agent` arasında LLM kopyalama kaybını önleyen doğrulanmış maç deposu
 _MATCH_STATS_BY_ID: dict[int, dict[str, Any]] = {}
 _MATCH_STATS_BY_PAIR: dict[tuple[str, str], dict[str, Any]] = {}
 
@@ -144,7 +140,7 @@ def _api_request(endpoint: str, params: dict[str, Any]) -> tuple[list[dict[str, 
         return None, f"API-Football isteği zaman aşımına uğradı ({REQUEST_TIMEOUT_SECONDS} sn)."
     except json.JSONDecodeError as exc:
         return None, f"API-Football JSON ayrıştırma hatası: {exc}"
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:
         return None, f"Beklenmeyen API-Football hatası: {exc}"
 
     errors = payload.get("errors")
@@ -372,7 +368,6 @@ def get_api_football_fixtures(
                     if _is_plan_or_quota_error(err_msg):
                         plan_restricted = True
                         if "api_football_key" in err_msg.lower():
-                            # Anahtar yoksa kalan günleri boşuna deneme
                             break
                     continue
                 _FIXTURES_BY_DATE_CACHE[cache_key] = raw_list
@@ -504,7 +499,6 @@ def get_api_football_stats(
     plan_restricted = False
     field_sources: dict[str, str] = {}
 
-    # 1. Ev sahibi puan durumu & gol ortalamaları
     home_st = get_team_standings_and_goals(int(league_id), int(home_team_id), resolved_season)
     if home_st.get("status") == "ok":
         base_result["home_home_gf"] = home_st.get("home_gf_avg")
@@ -525,7 +519,6 @@ def get_api_football_stats(
             base_result["error"] = err_msg
             return base_result
 
-    # 2. Deplasman puan durumu & gol ortalamaları
     away_st = get_team_standings_and_goals(int(league_id), int(away_team_id), resolved_season)
     if away_st.get("status") == "ok":
         base_result["away_away_gf"] = away_st.get("away_gf_avg")
@@ -541,7 +534,6 @@ def get_api_football_stats(
         if _is_plan_or_quota_error(err_msg):
             plan_restricted = True
 
-    # 3. Ev sahibi son N maç & dinlenme günü
     home_rec = get_recent_matches(int(home_team_id), count=recent_count)
     if home_rec.get("status") == "ok" and home_rec.get("recent_total_goals"):
         base_result["home_recent_total_goals"] = list(home_rec["recent_total_goals"])
@@ -554,7 +546,6 @@ def get_api_football_stats(
         if _is_plan_or_quota_error(err_msg):
             plan_restricted = True
 
-    # 4. Deplasman son N maç & dinlenme günü
     away_rec = get_recent_matches(int(away_team_id), count=recent_count)
     if away_rec.get("status") == "ok" and away_rec.get("recent_total_goals"):
         base_result["away_recent_total_goals"] = list(away_rec["recent_total_goals"])
@@ -631,7 +622,6 @@ def get_candidate_fixtures(
     cache_hits = 0
     api_calls = 0
 
-    # Kota optimizasyonu: gün sayısı lig sayısından az/eşitse gün bazlı sorgula
     if num_days <= len(target_leagues):
         for offset in range(num_days):
             day_str = (start_dt + timedelta(days=offset)).isoformat()
@@ -642,7 +632,6 @@ def get_candidate_fixtures(
             else:
                 raw_list, err = _api_request("fixtures", {"date": day_str})
                 if err is not None or raw_list is None:
-                    # API-Football ücretsiz plan tarih kısıtında otomatik canlı ESPN fikstür yedeği
                     if err and ("Free plans" in err or "plan" in err.lower() or "API_FOOTBALL_KEY" in err):
                         from .espn_stats import get_espn_fixtures
 
@@ -1011,7 +1000,6 @@ def get_matches_stats_bundle(
             bundled.append(match_summary)
             continue
 
-        # 1. Öncelik: API-Football (eğer plan kısıtına takılmadıysa ve team_id'ler varsa)
         filled_from_api_football = False
         if not api_football_blocked and home_id is not None and away_id is not None:
             home_st = get_team_standings_and_goals(int(league_id), int(home_id), season)
@@ -1047,7 +1035,6 @@ def get_matches_stats_bundle(
                     )
                     filled_from_api_football = True
 
-        # 2. Öncelik: Canlı ESPN 2026 sezon istatistikleri (ücretsiz, anahtarsız, gerçek veri)
         if not filled_from_api_football:
             espn_stats = (
                 get_espn_match_stats(

@@ -27,29 +27,25 @@ from .prompts import (
     load_motivation_golden_dataset,
 )
 
-# Güvenli varsayılan sabitler
 DEFAULT_LEAGUE_HOME_GF = 1.50
 DEFAULT_LEAGUE_AWAY_GF = 1.15
 DEFAULT_REST_DAYS_FALLBACK = 5
 MIN_LAMBDA = 0.05
-MIN_EFFECTIVE_GA_FLOOR = 0.35  # 2 maçlık 0.0 GA dar örnekleminin rakip xG'sini sıfırlamasını önler
+MIN_EFFECTIVE_GA_FLOOR = 0.35
 SOFT_CAP_TEAM_LAMBDA = 2.60
 MAX_SINGLE_TEAM_LAMBDA = 3.40
-MAX_PLAYER_EFFECT = 0.18  # Tek oyuncu maksimum hücum düşüşü (%18)
-MAX_PLAYER_DEF_EFFECT = 0.15  # Tek oyuncu maksimum savunma zaafiyeti (%15)
-MAX_TEAM_ATTACK_DROP = 0.30  # Çoklu sakatlıkta bile azalan verimle maksimum net hücum düşüşü (-%30)
-MAX_TEAM_DEFENSE_VULN = 0.25  # Çoklu sakatlıkta bile maksimum net savunma zaafiyeti (+%25)
+MAX_PLAYER_EFFECT = 0.18
+MAX_PLAYER_DEF_EFFECT = 0.15
+MAX_TEAM_ATTACK_DROP = 0.30
+MAX_TEAM_DEFENSE_VULN = 0.25
 MIN_ATTACK_MULTIPLIER = 1.0 - MAX_TEAM_ATTACK_DROP
 MAX_DEFENSE_VULN_MULTIPLIER = 1.0 + MAX_TEAM_DEFENSE_VULN
 LOW_REST_THRESHOLD_DAYS = 3
 MAX_SCORE_GOALS = 5
 
-# Geçici şalter: ESPN API lig-bazlı takvimde Avrupa kupası maçlarını görmediği için
-# rest_days verisi (ör. 8-9 gün) yanıltıcı olabiliyor; dinlenme çarpanı sabit 1.0 tutulur.
 REST_MODIFIER_ENABLED = False
 NEUTRAL_REST_MODIFIER = 1.0
 
-# Web Fallback modunda lig ortalaması bulunamazsa kullanılacak referans (ev, deplasman) gol ortalamaları
 LEAGUE_GOAL_REFERENCE: dict[str, tuple[float, float]] = {
     "premier league": (1.62, 1.32),
     "la liga": (1.48, 1.12),
@@ -71,30 +67,26 @@ LEAGUE_GOAL_REFERENCE: dict[str, tuple[float, float]] = {
 
 _SCORE_PATTERN = re.compile(r"(\d+)\s*[-:–—]\s*(\d+)")
 
-# Bağlamsal motivasyon düzeltme ölçekleri (Golden Dataset v1.0 — muhafazakâr çarpanlar)
-# Her değer (hücum_çarpanı, savunma_zaafiyeti_çarpanı) çiftidir.
 MOTIVATION_MODIFIER_MAP: dict[str, tuple[float, float]] = {
     "low": (0.96, 1.02),
     "normal": (1.00, 1.00),
-    "neutral": (1.00, 1.00),  # Geriye dönük uyumluluk ('normal' eşanlamlısı)
+    "neutral": (1.00, 1.00),
     "high": (1.025, 1.01),
     "must_win": (1.045, 1.025),
-    # Geriye dönük eski etiketler
     "rotated": (0.96, 1.02),
     "draw_enough": (0.96, 0.98),
 }
 MIN_MOTIVATION_MODIFIER = 0.80
 MAX_MOTIVATION_MODIFIER = 1.20
 MOTIVATION_MIN_EVIDENCE_CHARS = 8
-MOTIVATION_MAX_TOTAL_RATIO = 1.06  # Maç bazlı maksimum toplam motivasyon artışı (+%6)
-MOTIVATION_MIN_TOTAL_RATIO = 0.95  # Maç bazlı maksimum toplam motivasyon düşüşü (-%5)
+MOTIVATION_MAX_TOTAL_RATIO = 1.06
+MOTIVATION_MIN_TOTAL_RATIO = 0.95
 
-# Kupon eleme ve çeşitlilik eşikleri (maç sonuçlarına göre tek yerden ince ayar yapılabilir)
 COUPON_MIN_PROB_2_3 = 0.44
-COUPON_MIN_PROB_OVER_UNDER = 0.58  # 2.5 Üst / 2.5 Alt maçlarının karma kupon havuzuna giriş eşiği
+COUPON_MIN_PROB_OVER_UNDER = 0.58
 COUPON_MAX_PROB_0_1 = 0.42
 COUPON_MAX_PROB_4_PLUS = 0.36
-COUPON_BORDERLINE_MARGIN = 0.04  # Eşiklerin ±%4 komşuluğundaki maçlar için sınır uyarısı
+COUPON_BORDERLINE_MARGIN = 0.04
 COUPON_MAX_CHAOS_SCORE = 67.99
 COUPON_MIN_LEGS = 2
 COUPON_MAX_LEGS = 4
@@ -174,7 +166,6 @@ def build_match_lambda(
     home_def_vuln = safe_home_ga / safe_league_away_gf
     base_lambda_away = max(MIN_LAMBDA, away_attack * home_def_vuln * safe_league_away_gf)
 
-    # Uç dar-örneklem taşmalarına karşı yumuşak tavan (2.60 altındaki normal lambdalara hiç dokunmaz)
     if base_lambda_home > SOFT_CAP_TEAM_LAMBDA:
         base_lambda_home = min(
             MAX_SINGLE_TEAM_LAMBDA,
@@ -190,7 +181,6 @@ def build_match_lambda(
     away_rest = max(0, int(away_rest_days))
 
     if not REST_MODIFIER_ENABLED:
-        # Geçici olarak devre dışı: rest_days değeri ne olursa olsun her iki takım için sabit 1.0
         home_rest_modifier = NEUTRAL_REST_MODIFIER
         away_rest_modifier = NEUTRAL_REST_MODIFIER
         low_rest_flag = False
@@ -268,7 +258,6 @@ def _parse_impact_value(raw_val: Any) -> float:
     if not math.isfinite(val):
         return 0.0
     val = abs(val)
-    # LLM 0.15 yerine 15 veya -15 (yüzde tam sayı) gönderirse tavana yapıştırmadan önce /100 ölçekle
     if val > 1.0:
         val = val / 100.0
     return val
@@ -541,7 +530,6 @@ def analyze_goal_band_consistency(
     if not (has_home or has_away):
         stability_score = 0.0
     else:
-        # 2-3 gol bandı tutarlılığı (%65 ağırlık) + düşük standart sapma (%35 ağırlık)
         rate_component = combined_2_3 * 65.0
         std_component = _clamp(1.0 - (avg_std / 2.5), 0.0, 1.0) * 35.0
         stability_score = _clamp(rate_component + std_component, 0.0, 100.0)
@@ -588,7 +576,6 @@ def evaluate_chaos_risk(
     a_red = max(0.0, float(away_red_avg))
     ref_cards = max(0.0, float(referee_card_avg))
 
-    # Ağırlıklar: takım sarı kartları %35, kırmızı kart eğilimi %35, hakem sertliği %30
     yellow_component = _clamp((h_yel + a_yel) / 7.0, 0.0, 1.0) * 35.0
     red_component = _clamp((h_red + a_red) / 0.50, 0.0, 1.0) * 35.0
     ref_component = _clamp(ref_cards / 7.0, 0.0, 1.0) * 30.0
@@ -899,7 +886,6 @@ def evaluate_contextual_motivation(
         enforce_guardrail=enforce_guardrail,
     )
 
-    # Erken Çıkış (Early Return / Bypass Şalteri): Standart ara hafta lig maçları
     if normalized_format == "league" and not critical:
         home_bypass_audit = {**home_audit, "applied_level": "normal"}
         away_bypass_audit = {**away_audit, "applied_level": "normal"}
@@ -1095,7 +1081,6 @@ def _transfermarkt_row_to_impact(row: dict[str, Any]) -> dict[str, Any]:
     raw_missed = str(row.get("games_missed") or "").strip()
     games_missed = int(raw_missed) if raw_missed.isdigit() else 2
 
-    # Uzun süredir (12+ maç) oynamayan oyuncuların yokluğu sezon GF/GA ortalamasına zaten kısmen yansımıştır
     if category == "suspension":
         recency = 1.0
     elif games_missed >= 12:
@@ -1206,7 +1191,6 @@ def _enrich_side_absences(
             enriched.append(entry)
             continue
 
-        # LLM {player, position} gönderip ağırlıkları atlamışsa cache gölgelemesini önle!
         matched_tm = _find_matching_tm_row(pname, tm_rows)
         if matched_tm is not None:
             enriched.append(_transfermarkt_row_to_impact(matched_tm))
@@ -1337,7 +1321,6 @@ def evaluate_matches_batch(matches: list[dict[str, Any]]) -> dict[str, Any]:
         match_name = str(m.get("match_name") or f"Maç {idx}")
         league_name = str(m.get("league_name") or "")
 
-        # Oturum içi doğrulanmış maç önbelleğinden eksik alanları (özellikle son 10 maç gol dizilerini) otomatik tamamla
         from .api_football import lookup_cached_match_stats
 
         cached_stats = lookup_cached_match_stats(
@@ -1370,7 +1353,6 @@ def evaluate_matches_batch(matches: list[dict[str, Any]]) -> dict[str, Any]:
             m = merged
             league_name = str(m.get("league_name") or league_name)
 
-        # 1. Gol ortalamaları (hazır değilse ham toplamlardan deterministik hesapla)
         has_precomputed = all(
             m.get(k) is not None
             for k in ("home_home_gf", "home_home_ga", "away_away_gf", "away_away_ga")
@@ -1414,7 +1396,6 @@ def evaluate_matches_batch(matches: list[dict[str, Any]]) -> dict[str, Any]:
                 league_away_gf_override=m.get("league_away_gf"),
             )
 
-        # 2. Dinlenme günleri
         if m.get("home_rest_days") is not None and m.get("away_rest_days") is not None:
             home_rest = int(m["home_rest_days"])
             away_rest = int(m["away_rest_days"])
@@ -1427,7 +1408,6 @@ def evaluate_matches_batch(matches: list[dict[str, Any]]) -> dict[str, Any]:
             home_rest = rest_res["home_rest_days"]
             away_rest = rest_res["away_rest_days"]
 
-        # 3. Son maç toplam golleri (yaygın LLM anahtar varyantlarını da kabul et)
         home_recent = (
             m.get("home_recent_total_goals")
             or m.get("home_recent_goals")
@@ -1446,7 +1426,6 @@ def evaluate_matches_batch(matches: list[dict[str, Any]]) -> dict[str, Any]:
             home_recent = home_recent or parsed["home_recent_total_goals"]
             away_recent = away_recent or parsed["away_recent_total_goals"]
 
-        # 4. 5 temel deterministik matematik adımı (ev + deplasman sakatlıkları Transfermarkt önbelleğiyle tam korumalı)
         resolved_home_absences, resolved_away_absences, tm_verified_count = _resolve_and_hydrate_match_absences(
             m=m,
             match_name=match_name,
@@ -1487,7 +1466,6 @@ def evaluate_matches_batch(matches: list[dict[str, Any]]) -> dict[str, Any]:
             away_motivation_evidence=m.get("away_motivation_evidence"),
             require_evidence=True,
         )
-        # Dinlenme çarpanı (ESPN lig kısıtı nedeniyle geçici olarak her iki takım için sabit 1.0)
         home_rest_modifier = NEUTRAL_REST_MODIFIER
         away_rest_modifier = NEUTRAL_REST_MODIFIER
 
@@ -1825,7 +1803,6 @@ def build_2_3_goal_coupons(
             stability_rank_score = (0.45 * selected_prob) + (0.45 * (stab / 100.0)) + (0.10 * chaos_quality) - borderline_penalty
             diversified_base_score = (0.55 * selected_prob) + (0.30 * (stab / 100.0)) + (0.15 * chaos_quality) - borderline_penalty
         else:
-            # 2.5 Üst/Alt maçlarında 2-3 gol bandı istikrarı düşük olması doğaldır; olasılık + düşük kaos önceliklenir
             core_score = (0.85 * selected_prob) + (0.15 * chaos_quality) - borderline_penalty
             stability_rank_score = (0.75 * selected_prob) + (0.25 * chaos_quality) - borderline_penalty
             diversified_base_score = (0.80 * selected_prob) + (0.20 * chaos_quality) - borderline_penalty
@@ -1896,7 +1873,6 @@ def build_2_3_goal_coupons(
     n_23 = markets_summary["2-3 Gol"]
     n_alt = markets_summary["2.5 Üst"] + markets_summary["2.5 Alt"]
 
-    # Her profil: (birincil_ad, fallback_ad, skor_anahtarı, tercih_bacak, market_filtresi, karma_bonusu)
     if include_alternative_markets:
         profile_specs: list[tuple[str, str, str, int, set[str] | None, bool]] = [
             (
@@ -1998,7 +1974,6 @@ def build_2_3_goal_coupons(
                 if coupon_idx == 1:
                     avg_score = sum(eligible[i][score_key] for i in combo) / k
                 else:
-                    # Daha az kullanılan maçlara güçlü çeşitlilik ödülü vererek kuponları ayrıştır
                     avg_score = (
                         sum(
                             eligible[i][score_key] + (0.14 if usage_counts[i] == 0 else 0.0)
@@ -2156,10 +2131,6 @@ def build_2_3_goal_coupons(
     }
 
 
-# ---------------------------------------------------------------------------
-# Agentic RAG Köprüsü (Düz Metin -> 768-dim Embedding -> Toolbox / pgvector)
-# ---------------------------------------------------------------------------
-
 DEFAULT_TOOLBOX_URL = "http://127.0.0.1:5000"
 DIRECT_TACTICAL_RAG_SQL = (
     "SELECT chunk_type, content "
@@ -2279,8 +2250,6 @@ def _invoke_get_tactical_context_via_toolbox(
                 if asyncio.iscoroutine(maybe_coro):
                     await maybe_coro
 
-    # ADK web / Runner zaten aktif bir asyncio event loop içinde çalışır;
-    # güvenli yürütme için ayrı worker thread içinde asyncio.run() çalıştırılır.
     try:
         asyncio.get_running_loop()
         with ThreadPoolExecutor(max_workers=1) as pool:
@@ -2387,7 +2356,6 @@ def query_tactical_rag(
     postgres_error: str | None = None
     db_available = True
 
-    # 0. Manuel `match_previews/` dosyası varsa ve PostgreSQL açıksa anında pgvector'e senkronla
     try:
         _ensure_project_root_on_path()
         import manual_rag
@@ -2399,7 +2367,6 @@ def query_tactical_rag(
     except Exception:
         pass
 
-    # 1. Öncelik: Google GenAI Toolbox (`ToolboxToolset` -> `get_tactical_context`)
     try:
         rows = _invoke_get_tactical_context_via_toolbox(
             toolbox_url=toolbox_url,
@@ -2409,7 +2376,6 @@ def query_tactical_rag(
         )
     except Exception as tb_exc:
         toolbox_error = str(tb_exc)
-        # 2. Öncelik: Toolbox sunucusu kapalıysa doğrudan parametrik PostgreSQL sorgusu
         try:
             rows = _query_tactical_context_direct_postgres(
                 match_id=int(match_id),
@@ -2421,7 +2387,6 @@ def query_tactical_rag(
             db_available = False
             postgres_error = str(pg_exc)
 
-    # 3. Öncelik: DB kapalıysa veya DB'de kayıt yoksa `match_previews/` yerel semantik vektör RAG'ı dene
     source_files: list[str] = []
     local_rag_error: str | None = None
     if not rows:
@@ -2554,7 +2519,6 @@ def query_tactical_rag_batch(
             "results": [],
         }
 
-    # 1. Benzersiz sorgu metinlerini tek HTTP çağrısında topluca vektörleştir
     default_q = "injuries, suspensions, tactics, lineup, motivation"
     unique_missing: list[str] = []
     for item in shortlist:

@@ -39,7 +39,6 @@ from goal_2_3_agent.espn_stats import canonical_team_key
 
 logger = logging.getLogger(__name__)
 
-# Güncel çalışan varsayılan modeller (emekli modellerde gereksiz 404 uyarısını önler)
 DEFAULT_SPLITTER_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001"
 
@@ -68,11 +67,6 @@ INSERT_MATCH_CONTEXT_SQL = (
 DELETE_MATCH_CONTEXT_SQL = (
     "DELETE FROM match_context WHERE match_id = %s AND team = %s"
 )
-
-
-# ---------------------------------------------------------------------------
-# Domain Models & Schemas
-# ---------------------------------------------------------------------------
 
 
 class SemanticSplitSchema(BaseModel):
@@ -135,11 +129,6 @@ class IngestionResult:
     splitter_model_used: str | None = None
     embedding_model_used: str | None = None
     error: str | None = None
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _build_genai_client() -> genai.Client:
@@ -281,11 +270,6 @@ def _parse_split_payload(raw_json: str) -> dict[str, str]:
     return result
 
 
-# ---------------------------------------------------------------------------
-# Service 1: Semantic Splitter
-# ---------------------------------------------------------------------------
-
-
 class SemanticSplitter:
     """Uzun maç önü metinlerini OpenRouter (Nemotron) veya Gemini ile 3 taktiksel parçaya böler."""
 
@@ -297,7 +281,6 @@ class SemanticSplitter:
         _load_env_file()
         self._client = client
         if client is not None:
-            # Test / DI modunda dışarıdan verilen mock Gemini istemcisini kullan
             primary = (model_name or DEFAULT_SPLITTER_MODEL).strip()
             self._candidate_models = _dedupe_models(primary, FALLBACK_SPLITTER_MODELS)
         else:
@@ -386,7 +369,6 @@ class SemanticSplitter:
                     )
                     categories = _parse_split_payload(raw_output)
                     self.last_model_used = model
-                    # Çalışan modeli öne al; sonraki çağrılarda 404 veren modeli tekrar deneme
                     self._candidate_models = _dedupe_models(model, tuple(self._candidate_models))
 
                     chunks: list[SemanticChunk] = []
@@ -501,11 +483,6 @@ class SemanticSplitter:
         )
 
 
-# ---------------------------------------------------------------------------
-# Service 2: Embedding Service
-# ---------------------------------------------------------------------------
-
-
 class EmbeddingService:
     """Metin parçalarını Google Embedding API ile 768 boyutlu vektöre dönüştürür."""
 
@@ -546,7 +523,6 @@ class EmbeddingService:
                         f"Beklenen vektör boyutu {self._dim}, gelen boyut {len(vector)} ({model})."
                     )
                 self.last_model_used = model
-                # Çalışan modeli öne al; sonraki chunk'larda 404 veren modeli tekrar deneme
                 self._candidate_models = _dedupe_models(model, tuple(self._candidate_models))
                 return vector
             except Exception as exc:
@@ -584,7 +560,6 @@ class EmbeddingService:
                 )
                 embeddings = getattr(response, "embeddings", None) or []
                 if len(embeddings) != len(clean_list):
-                    # Mock istemci tekil yanıt döndürüyorsa güvenli tekil moda düş
                     return [self.embed_text(t) for t in clean_list]
 
                 vectors: list[list[float]] = []
@@ -611,11 +586,6 @@ class EmbeddingService:
         raise RuntimeError(
             f"Hiçbir toplu embedding modeli çalışmadı ({self._candidate_models}): {last_exc}"
         )
-
-
-# ---------------------------------------------------------------------------
-# Infrastructure / Repository: PostgreSQL (psycopg2)
-# ---------------------------------------------------------------------------
 
 
 class MatchContextRepository:
@@ -679,11 +649,6 @@ class MatchContextRepository:
             conn.close()
 
         return inserted
-
-
-# ---------------------------------------------------------------------------
-# Application Facade
-# ---------------------------------------------------------------------------
 
 
 def ingest_match_data(

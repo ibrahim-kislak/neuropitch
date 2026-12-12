@@ -37,7 +37,6 @@ TM_HEADERS = {
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
 }
 
-# API-Football League ID -> Transfermarkt competition kodu
 LEAGUE_ID_TO_TM_CODE: dict[int, str] = {
     2: "CL",
     3: "EL",
@@ -54,7 +53,6 @@ LEAGUE_ID_TO_TM_CODE: dict[int, str] = {
     218: "A1",
 }
 
-# Yaygın çok-dilli/kısa takım adı eşanlamlıları (kanonik anahtar -> arama anahtarları)
 TEAM_NAME_ALIASES: dict[str, tuple[str, ...]] = {
     "bayern munchen": ("bayern munich", "bayern"),
     "bayern munich": ("bayern munchen", "bayern"),
@@ -91,12 +89,9 @@ TEAM_NAME_ALIASES: dict[str, tuple[str, ...]] = {
 
 _VEREIN_HREF_RE = re.compile(r"/([^/]+)/(?:startseite|kader|sperrenundverletzungen)/verein/(\d+)")
 
-# Günlük bellek içi önbellekler
 _TM_LEAGUE_CLUBS_CACHE: dict[tuple[str, str], list[dict[str, str]]] = {}
 _TM_CLUB_SEARCH_CACHE: dict[tuple[str, str], dict[str, str] | None] = {}
 _TM_ABSENCES_CACHE: dict[tuple[str, str], dict[str, Any]] = {}
-# `research_agent` -> `quant_analyst_agent` arasında LLM kopyalama kaybını (özellikle deplasman
-# sakatlıklarının atlanmasını) önleyen doğrulanmış takım eksik deposu
 _TM_VERIFIED_ABSENCES_BY_TEAM: dict[str, list[dict[str, Any]]] = {}
 
 
@@ -167,7 +162,7 @@ def _tm_fetch_html(path: str) -> tuple[str | None, str | None]:
         return None, f"Transfermarkt bağlantı hatası: {exc.reason}"
     except TimeoutError:
         return None, f"Transfermarkt zaman aşımı ({TM_TIMEOUT_SECONDS} sn)."
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:
         return None, f"Beklenmeyen Transfermarkt hatası: {exc}"
 
 
@@ -235,7 +230,6 @@ def _match_club_in_directory(
             else:
                 v_toks = set(variant.split())
                 c_toks = set(cand.split())
-                # Şehir içi çakışma koruması (united vs city gibi)
                 if ("united" in v_toks and "city" in c_toks) or ("city" in v_toks and "united" in c_toks):
                     continue
                 overlap = len(v_toks & c_toks)
@@ -329,7 +323,6 @@ def parse_absences_html(raw_html: str) -> list[dict[str, Any]]:
                 tr.xpath('.//table[contains(@class, "inline-table")]//tr[2]/td/text()')
             ).strip()
             tds = [" ".join(td.xpath(".//text()")).strip() for td in tr.xpath("./td")]
-            # Tipik sütun sırası: [Oyuncu, Yaş, Nedeni, Tarih(since), Tahminen(until), Kaçırılan maç]
             reason = tds[2] if len(tds) > 2 else ""
             since = tds[3] if len(tds) > 3 else ""
             expected_return = tds[4] if len(tds) > 4 else ""
@@ -346,7 +339,6 @@ def parse_absences_html(raw_html: str) -> list[dict[str, Any]]:
                     "games_missed": games_missed,
                 }
             )
-        # Ana "Suspensions and injuries" kutusunu okuduktan sonra çık
         if absences or "suspensions and injuries" in header_text:
             break
 
@@ -464,7 +456,6 @@ def get_matches_injuries_transfermarkt(
             "matches": [],
         }
 
-    # Önce benzersiz lig kulüp dizinlerini önbelleğe al (paralel isteklerde tekrarı önler)
     unique_tm_codes = {
         LEAGUE_ID_TO_TM_CODE[int(m["league_id"])]
         for m in shortlist

@@ -102,7 +102,6 @@ def parse_filename_metadata(filename: str) -> dict[str, Any]:
             rest = compact_match.group("rest")
 
     home_team, away_team = _split_match_string(rest)
-    # Genel not/rapor dosya adlarını (ör. "uel_notlari", "ucl_rapor", "press_kit") takım adı sanma
     generic_tokens = {
         "notlar",
         "notlari",
@@ -263,7 +262,6 @@ def discover_preview_files(
 
         file_meta = parse_filename_metadata(path.name)
         header_meta, body_text = parse_header_metadata(raw_text)
-        # Henüz içi doldurulmamış şablon dosyalarını (yalnızca başlık + HTML yorumu) atla
         effective_body = re.sub(r"<!--.*?-->", "", body_text, flags=re.DOTALL).strip()
         if not effective_body:
             continue
@@ -375,7 +373,6 @@ def _teams_match(query_canonical: str, candidate_canonical: str) -> bool:
         return False
     if query_canonical == candidate_canonical:
         return True
-    # Şehir içi çakışma koruması (united vs city)
     q_toks = set(query_canonical.split())
     c_toks = set(candidate_canonical.split())
     if ("united" in q_toks and "city" in c_toks) or ("city" in q_toks and "united" in c_toks):
@@ -384,7 +381,6 @@ def _teams_match(query_canonical: str, candidate_canonical: str) -> bool:
         query_canonical in candidate_canonical or candidate_canonical in query_canonical
     ):
         return True
-    # Bayern Munchen <-> Bayern Munich gibi tek kelime farklı ama yüksek örtüşmeli adlar
     if len(q_toks) >= 2 and len(c_toks) >= 2:
         overlap = len(q_toks & c_toks)
         if overlap / max(len(q_toks), len(c_toks)) >= 0.5:
@@ -415,7 +411,6 @@ def _file_matches_target(
         if any(_teams_match(canonical_team, ct) for ct in meta["canonical_teams"]):
             return True
 
-    # Dosya adı/başlığında takım yoksa metin içinde takım adı geçiyor mu kontrol et
     if canonical_team and not meta.get("canonical_teams") and len(canonical_team) >= 4:
         norm_body = _normalize_team_name(meta.get("body_text") or "")
         if re.search(rf"\b{re.escape(canonical_team)}\b", norm_body):
@@ -719,8 +714,6 @@ def query_local_preview_semantic_rag(
             if active_embedder is None:
                 active_embedder = EmbeddingService()
 
-            # İstek optimizasyonu: Gerçek SemanticSplitter + iki takımlı dosya ise TEK LLM çağrısında
-            # hem ev hem deplasmanı bölüp tüm parçaları TEK toplu embedding çağrısında vektörleştir!
             paired_done = False
             if (
                 type(active_splitter).__name__ == "SemanticSplitter"

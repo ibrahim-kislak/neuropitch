@@ -38,11 +38,8 @@ from .tools import (
 from .transfermarkt import get_matches_injuries_transfermarkt
 from .web_search import duckduckgo_batch_search
 
-# .env dosyasındaki API anahtarlarını ve model tercihlerini yükle
 _load_env_file()
 
-# Geçici Google sunucu yoğunluklarına (500/503/504) karşı dengeli retry.
-# 429 dahil edilmez ki kota dolduğunda gereksiz 6 tekrar atıp kotayı/zamanı yakmasın.
 RETRY_OPTIONS = types.HttpRetryOptions(
     attempts=4,
     initial_delay=1.5,
@@ -51,9 +48,6 @@ RETRY_OPTIONS = types.HttpRetryOptions(
     http_status_codes=[500, 503, 504],
 )
 
-# Hızlı adımlar için FLASH_MODEL, derin araştırma ve sentez için PRO_MODEL.
-# Model adı "provider/model" biçimindeyse (ör. "openrouter/...", "groq/...", "mistral/...")
-# otomatik olarak ADK LiteLlm sarmalayıcısı; "gemini-..." ise yerel Gemini sarmalayıcısı kullanılır.
 def _build_model(model_name: str):
     clean = (model_name or "").strip()
     if "/" in clean:
@@ -96,7 +90,6 @@ _TR_LOWER_MAP = str.maketrans(
     {"I": "i", "İ": "i", "ı": "i", "Ğ": "g", "ğ": "g", "Ü": "u", "ü": "u", "Ş": "s", "ş": "s", "Ö": "o", "ö": "o", "Ç": "c", "ç": "c"}
 )
 
-# Önce KAPATMA kalıpları kontrol edilir ("rag kullanma" içinde "rag kullan" geçtiği için öncelik kritiktir!)
 _RAG_OFF_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"\brag\s*kullanma(?:yin|yiniz|dan)?\b"),
     re.compile(r"\brag\s*kapal[iı]\b"),

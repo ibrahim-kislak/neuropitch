@@ -58,7 +58,7 @@ logger = logging.getLogger("auto_ingest")
 DEFAULT_MAX_RESULTS_PER_MATCH = 6
 DEFAULT_DELAY_SECONDS = 1.5
 DEFAULT_RECENT_COUNT = 10
-PG_INT32_MAX = 0x7FFFFFFF  # 2_147_483_647 (PostgreSQL signed INTEGER üst sınırı)
+PG_INT32_MAX = 0x7FFFFFFF
 
 STAT_KEYS: tuple[str, ...] = (
     "home_home_gf",
@@ -282,7 +282,6 @@ def merge_match_stats_payload(
             merged_stats[key] = None
             field_sources[key] = "missing"
 
-    # Birleşik data_source etiketini belirle (fikstür + istatistik kaynaklarını birleştir)
     sources_seen: set[str] = set()
     if "api_football" in fixture_src or used_api_for_stats:
         sources_seen.add("api_football")
@@ -340,7 +339,6 @@ def fetch_and_merge_match_stats(
     league_id = fx.get("league_id")
     match_date = str(fx.get("date") or "")
 
-    # Fikstür yalnızca ESPN'den geldiyse team_id'ler ESPN ID'sidir; API-Football'da yanlış takım eşleşmesini önle
     fx_source = str(fx.get("fixture_source") or fx.get("data_source") or "api_football")
     is_espn_only_fixture = "espn" in fx_source and "api_football" not in fx_source
     api_home_id = None if is_espn_only_fixture else fx.get("home_team_id")
@@ -588,7 +586,6 @@ def run_auto_ingest_pipeline(
             "note": "Hedef tarih aralığında işlenecek maç bulunamadı.",
         }
 
-    # Paylaşılan servis örnekleri: 404 model fallback'i tüm döngüde yalnızca 1 kez yaşanır
     shared_splitter = splitter
     shared_embedder = embedder
     shared_repo = repository
@@ -613,7 +610,6 @@ def run_auto_ingest_pipeline(
             continue
 
         try:
-            # 1–3. API-Football birincil -> sorun/kısıt/eksikte anında ESPN fallback -> Tek JSON Merge
             merged_match = fetch_and_merge_match_stats(fx, recent_count=recent_count)
 
             home_team = merged_match["home_team"]
@@ -634,7 +630,6 @@ def run_auto_ingest_pipeline(
                 merged_match["data_source"],
             )
 
-            # 4. DuckDuckGo Taraması (her tamamlanan maç için standart şablonla)
             news_text, snippet_count = collect_match_raw_text(
                 home_team=home_team,
                 away_team=away_team,
@@ -666,7 +661,6 @@ def run_auto_ingest_pipeline(
                 )
                 continue
 
-            # 5. Birleşik Ham Metin (İstatistikler JSON + DuckDuckGo Haberler) -> ingest_match_data
             combined_raw_text = compose_combined_ingestion_text(merged_match, news_text)
 
             if dry_run:
@@ -691,8 +685,6 @@ def run_auto_ingest_pipeline(
                 )
                 continue
 
-            # `tools.yaml` sorgusu `WHERE match_id = $1 AND team = $2` kullandığı için
-            # her iki takımın odaklanmış bağlamını aynı canonical match_id altında kaydederiz.
             team_results: list[dict[str, Any]] = []
             match_had_error = False
             for focus_team in (home_team, away_team):
